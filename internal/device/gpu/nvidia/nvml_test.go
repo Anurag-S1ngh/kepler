@@ -314,8 +314,24 @@ func TestNVMLBackend_Init(t *testing.T) {
 		err := backend.Init()
 
 		assert.NoError(t, err)
-		assert.Len(t, backend.devices, 1)
-		assert.Equal(t, "GPU-456", backend.devices[0].uuid)
+		assert.Len(t, backend.devices, 2)
+		assert.Nil(t, backend.devices[0])
+		assert.NotNil(t, backend.devices[1])
+		assert.Equal(t, 1, backend.devices[1].index)
+		assert.Equal(t, "GPU-456", backend.devices[1].uuid)
+		assert.Equal(t, 1, backend.DeviceCount())
+
+		dev, err := backend.GetDevice(1)
+		assert.NoError(t, err)
+		assert.Equal(t, "GPU-456", dev.UUID())
+
+		_, err = backend.GetDevice(0)
+		assert.Error(t, err)
+
+		devices, err := backend.DiscoverDevices()
+		assert.NoError(t, err)
+		assert.Len(t, devices, 1)
+		assert.Equal(t, 1, devices[0].Index)
 
 		mockLib.AssertExpectations(t)
 		mockHandle.AssertExpectations(t)
@@ -369,7 +385,7 @@ func TestNVMLBackend_Shutdown(t *testing.T) {
 
 		backend := newNVMLBackendWithLib(slog.Default(), mockLib)
 		backend.initialized = true
-		backend.devices = []nvmlDevice{{index: 0}}
+		backend.devices = []*nvmlDevice{{index: 0}}
 
 		err := backend.Shutdown()
 
@@ -412,9 +428,17 @@ func TestNVMLBackend_Shutdown(t *testing.T) {
 func TestNVMLBackend_DeviceCount(t *testing.T) {
 	mockLib := new(mockNvmlLib)
 	backend := newNVMLBackendWithLib(slog.Default(), mockLib)
-	backend.devices = []nvmlDevice{{}, {}, {}}
+	backend.devices = []*nvmlDevice{{}, {}, {}}
 
 	assert.Equal(t, 3, backend.DeviceCount())
+}
+
+func TestNVMLBackend_DeviceCountSkipsFailedDevices(t *testing.T) {
+	mockLib := new(mockNvmlLib)
+	backend := newNVMLBackendWithLib(slog.Default(), mockLib)
+	backend.devices = []*nvmlDevice{nil, {index: 1}, nil}
+
+	assert.Equal(t, 1, backend.DeviceCount())
 }
 
 func TestNVMLBackend_GetDevice(t *testing.T) {
@@ -431,7 +455,7 @@ func TestNVMLBackend_GetDevice(t *testing.T) {
 		mockLib := new(mockNvmlLib)
 		backend := newNVMLBackendWithLib(slog.Default(), mockLib)
 		backend.initialized = true
-		backend.devices = []nvmlDevice{}
+		backend.devices = []*nvmlDevice{}
 
 		_, err := backend.GetDevice(0)
 		assert.Error(t, err)
@@ -445,7 +469,7 @@ func TestNVMLBackend_GetDevice(t *testing.T) {
 		mockHandle := new(mockDeviceHandle)
 		backend := newNVMLBackendWithLib(slog.Default(), mockLib)
 		backend.initialized = true
-		backend.devices = []nvmlDevice{
+		backend.devices = []*nvmlDevice{
 			{index: 0, handle: mockHandle, lib: mockLib, uuid: "GPU-123", name: "Test"},
 		}
 
@@ -469,7 +493,7 @@ func TestNVMLBackend_DiscoverDevices(t *testing.T) {
 		mockLib := new(mockNvmlLib)
 		backend := newNVMLBackendWithLib(slog.Default(), mockLib)
 		backend.initialized = true
-		backend.devices = []nvmlDevice{
+		backend.devices = []*nvmlDevice{
 			{index: 0, uuid: "GPU-0", name: "GPU 0"},
 			{index: 1, uuid: "GPU-1", name: "GPU 1"},
 		}
@@ -479,6 +503,22 @@ func TestNVMLBackend_DiscoverDevices(t *testing.T) {
 		assert.Len(t, devices, 2)
 		assert.Equal(t, "GPU-0", devices[0].UUID)
 		assert.Equal(t, "GPU-1", devices[1].UUID)
+	})
+
+	t.Run("skips devices that failed to open", func(t *testing.T) {
+		mockLib := new(mockNvmlLib)
+		backend := newNVMLBackendWithLib(slog.Default(), mockLib)
+		backend.initialized = true
+		backend.devices = []*nvmlDevice{
+			nil,
+			{index: 1, uuid: "GPU-1", name: "GPU 1"},
+		}
+
+		devices, err := backend.DiscoverDevices()
+		assert.NoError(t, err)
+		assert.Len(t, devices, 1)
+		assert.Equal(t, 1, devices[0].Index)
+		assert.Equal(t, "GPU-1", devices[0].UUID)
 	})
 }
 

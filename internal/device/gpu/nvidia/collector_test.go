@@ -59,7 +59,6 @@ func TestGPUPowerCollector_Init(t *testing.T) {
 		mockBackend.On("DiscoverDevices").Return([]gpu.GPUDevice{
 			{Index: 0, UUID: "GPU-123", Name: "Test GPU", Vendor: gpu.VendorNVIDIA},
 		}, nil)
-		mockBackend.On("DeviceCount").Return(1)
 		mockBackend.On("GetDevice", 0).Return(mockDevice, nil)
 		mockDevice.On("IsMIGEnabled").Return(false, nil)
 		mockDevice.On("GetComputeMode").Return(ComputeModeDefault, nil)
@@ -127,7 +126,6 @@ func TestGPUPowerCollector_Init(t *testing.T) {
 		mockBackend.On("DiscoverDevices").Return([]gpu.GPUDevice{
 			{Index: 0, UUID: "GPU-123", Name: "Test GPU", Vendor: gpu.VendorNVIDIA},
 		}, nil)
-		mockBackend.On("DeviceCount").Return(1)
 		mockBackend.On("GetDevice", 0).Return(nil, gpu.ErrGPUNotFound{DeviceIndex: 0})
 
 		collector := &GPUPowerCollector{
@@ -155,8 +153,7 @@ func TestGPUPowerCollector_Init(t *testing.T) {
 		mockBackend.On("Init").Return(nil).Once()
 		mockBackend.On("DiscoverDevices").Return([]gpu.GPUDevice{
 			{Index: 0, UUID: "GPU-123", Name: "Test GPU", Vendor: gpu.VendorNVIDIA},
-		}, nil).Once()
-		mockBackend.On("DeviceCount").Return(1).Once()
+		}, nil).Twice()
 		mockBackend.On("GetDevice", 0).Return(mockDevice, nil).Once()
 		mockDevice.On("IsMIGEnabled").Return(false, nil).Once()
 		mockDevice.On("GetComputeMode").Return(ComputeModeDefault, nil).Once()
@@ -1439,7 +1436,6 @@ func TestGPUPowerCollector_Init_DetectAllModesErrorPath(t *testing.T) {
 	mockBackend.On("DiscoverDevices").Return([]gpu.GPUDevice{
 		{Index: 0, UUID: "GPU-123", Name: "Test GPU", Vendor: gpu.VendorNVIDIA},
 	}, nil)
-	mockBackend.On("DeviceCount").Return(1)
 	// GetDevice fails, which causes DetectAllModes to set mode to Unknown
 	mockBackend.On("GetDevice", 0).Return(nil, errors.New("device error"))
 
@@ -2063,7 +2059,6 @@ func TestGPUPowerCollector_Init_withMIG(t *testing.T) {
 	mockBackend.On("DiscoverDevices").Return([]gpu.GPUDevice{
 		{Index: 0, UUID: "GPU-123", Name: "A100"},
 	}, nil)
-	mockBackend.On("DeviceCount").Return(1)
 	mockBackend.On("GetDevice", 0).Return(mockDevice, nil)
 	mockDevice.On("IsMIGEnabled").Return(true, nil)
 	// MIG enumeration calls
@@ -2496,7 +2491,6 @@ func TestGPUPowerCollector_Init_dcgmEndpoint(t *testing.T) {
 		mockBackend.On("DiscoverDevices").Return([]gpu.GPUDevice{
 			{Index: 0, UUID: "GPU-123", Name: "A100"},
 		}, nil)
-		mockBackend.On("DeviceCount").Return(1)
 		mockBackend.On("GetDevice", 0).Return(mockDevice, nil)
 		mockDevice.On("IsMIGEnabled").Return(true, nil)
 		mockDevice.On("GetMIGInstances").Return([]MIGInstance{
@@ -2537,7 +2531,6 @@ func TestGPUPowerCollector_Init_dcgmEndpoint(t *testing.T) {
 		mockBackend.On("DiscoverDevices").Return([]gpu.GPUDevice{
 			{Index: 0, UUID: "GPU-123", Name: "A100"},
 		}, nil)
-		mockBackend.On("DeviceCount").Return(1)
 		mockBackend.On("GetDevice", 0).Return(mockDevice, nil)
 		mockDevice.On("IsMIGEnabled").Return(true, nil)
 		mockDevice.On("GetMIGInstances").Return([]MIGInstance{

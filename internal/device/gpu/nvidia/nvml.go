@@ -73,7 +73,7 @@ type NVMLDevice interface {
 type nvmlBackend struct {
 	logger      *slog.Logger
 	lib         nvmlLib
-	devices     []nvmlDevice
+	devices     []*nvmlDevice
 	initialized bool
 	mu          sync.RWMutex
 }
@@ -124,7 +124,7 @@ func (n *nvmlBackend) Init() error {
 		return fmt.Errorf("failed to get device count: %s", n.lib.ErrorString(ret))
 	}
 
-	n.devices = make([]nvmlDevice, 0, count)
+	n.devices = make([]*nvmlDevice, count)
 	for i := 0; i < count; i++ {
 		handle, ret := n.lib.DeviceGetHandleByIndex(i)
 		if ret != nvml.SUCCESS {
@@ -142,19 +142,19 @@ func (n *nvmlBackend) Init() error {
 			name = "Unknown NVIDIA GPU"
 		}
 
-		n.devices = append(n.devices, nvmlDevice{
+		n.devices[i] = &nvmlDevice{
 			index:  i,
 			handle: handle,
 			lib:    n.lib,
 			uuid:   uuid,
 			name:   name,
-		})
+		}
 
 		n.logger.Info("discovered GPU", "index", i, "uuid", uuid, "name", name)
 	}
 
 	n.initialized = true
-	n.logger.Info("NVML initialized", "device_count", len(n.devices))
+	n.logger.Info("NVML initialized", "device_count", n.deviceCountLocked())
 	return nil
 }
 
@@ -182,7 +182,17 @@ func (n *nvmlBackend) Shutdown() error {
 func (n *nvmlBackend) DeviceCount() int {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	return len(n.devices)
+	return n.deviceCountLocked()
+}
+
+func (n *nvmlBackend) deviceCountLocked() int {
+	count := 0
+	for _, dev := range n.devices {
+		if dev != nil {
+			count++
+		}
+	}
+	return count
 }
 
 // GetDevice returns an NVMLDevice for the given index
@@ -194,11 +204,11 @@ func (n *nvmlBackend) GetDevice(index int) (NVMLDevice, error) {
 		return nil, gpu.ErrGPUNotInitialized{}
 	}
 
-	if index < 0 || index >= len(n.devices) {
+	if index < 0 || index >= len(n.devices) || n.devices[index] == nil {
 		return nil, gpu.ErrGPUNotFound{DeviceIndex: index}
 	}
 
-	return &n.devices[index], nil
+	return n.devices[index], nil
 }
 
 // DiscoverDevices returns GPU device information for all discovered devices
@@ -210,14 +220,17 @@ func (n *nvmlBackend) DiscoverDevices() ([]gpu.GPUDevice, error) {
 		return nil, gpu.ErrGPUNotInitialized{}
 	}
 
-	devices := make([]gpu.GPUDevice, len(n.devices))
-	for i, dev := range n.devices {
-		devices[i] = gpu.GPUDevice{
+	devices := make([]gpu.GPUDevice, 0, len(n.devices))
+	for _, dev := range n.devices {
+		if dev == nil {
+			continue
+		}
+		devices = append(devices, gpu.GPUDevice{
 			Index:  dev.index,
 			UUID:   dev.uuid,
 			Name:   dev.name,
 			Vendor: gpu.VendorNVIDIA,
-		}
+		})
 	}
 
 	return devices, nil
